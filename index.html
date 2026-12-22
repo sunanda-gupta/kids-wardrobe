@@ -31,7 +31,8 @@
 
     <section id="wardrobe" hidden>
       <div class="row tabs">
-        <button id="tabClothes" type="button">Clothes</button>
+        <button id="tabClothes" type="button">Wardrobe</button>
+        <button id="tabStorage" type="button">Storage</button>
         <button id="tabRemove" type="button">Remove list</button>
       </div>
 
@@ -40,28 +41,23 @@
       <details id="itemBox">
         <summary>Add clothing</summary>
         <form id="itemForm">
-          <label>Photo <input name="photo" type="file" accept="image/*" capture="environment" required></label>
           <label>Type <select name="type" required></select></label>
-          <label class="clothSize">Size (cm) <select name="size"></select></label>
-          <label class="shoeSize" hidden>Shoe size (EU) <input name="shoe" type="number" min="15" max="45"></label>
-          <label>Wardrobe number <input name="rack" type="number" min="1" max="99" required></label>
-          <label>Year <input name="year" type="number" min="2015" max="2100" required></label>
-          <fieldset>
-            <legend>Season</legend>
-            <label><input type="checkbox" name="season" value="Winter"> Winter</label>
-            <label><input type="checkbox" name="season" value="Spring"> Spring</label>
-            <label><input type="checkbox" name="season" value="Summer"> Summer</label>
-            <label><input type="checkbox" name="season" value="Autumn"> Autumn</label>
-          </fieldset>
-          <button type="submit">Save clothing</button>
+          <label>Photos (you can choose several of the same type) <input name="photo" type="file" accept="image/*" multiple required></label>
+          <label class="clothSize">Size for all (cm) <select name="size"></select></label>
+          <label class="shoeSize" hidden>Shoe size for all (EU) <input name="shoe" type="number" min="15" max="45"></label>
+          <div id="previews" class="grid"></div>
+          <label>Keep in <select name="place"><option value="wardrobe">Wardrobe</option><option value="storage">Storage</option></select></label>
+          <label>Wardrobe or box number <input name="rack" type="number" min="1" max="99" required></label>
+          <label>Date of purchase <input name="bought" type="date" required></label>
+          <button type="submit">Save</button>
         </form>
       </details>
 
       <div id="filters" class="row">
         <select id="fType" aria-label="Type"></select>
-        <select id="fSeason" aria-label="Season"></select>
         <select id="fYear" aria-label="Year"></select>
-        <select id="fRack" aria-label="Wardrobe number"></select>
+        <select id="fRack" aria-label="Wardrobe or box number"></select>
+        <select id="fFit" aria-label="Fit"><option value="">Any fit</option><option value="check">May not fit</option></select>
       </div>
 
       <div id="items" class="grid"></div>
