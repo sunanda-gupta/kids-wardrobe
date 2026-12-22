@@ -1,8 +1,21 @@
 const TYPES = ['Top', 'Bottom', 'Winter pants', 'Underwear', 'Thermal', 'Fleece', 'Jackets',
-  'Park suits', 'Outerwear', 'Socks', 'Boots', 'Shoes', 'Sleepwear', 'Hats and mittens',
+  'Park suits', 'Outerwear', 'Socks', 'Boots', 'Shoes', 'Sleepwear', 'Winter caps', 'Mittens and gloves',
   'Suits and dresses', 'Other'];
-const FOOTWEAR = ['Socks', 'Boots', 'Shoes'];
+const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const SIZES = [50, 56, 62, 68, 74, 80, 86, 92, 98, 104, 110, 116, 122, 128, 134, 140, 146, 152, 158, 164, 170];
+const ageLabel = (upper) => `${upper - 1}-${upper} years`;
+
+// Each kind of size: which values it has and how it is shown.
+// For caps and mittens the saved value is the upper age, so "2-3 years" is saved as 3.
+const KINDS = {
+  size: { title: 'Size for all (cm)', values: SIZES, label: (v) => `${v} cm` },
+  shoe: { title: 'Shoe size for all (EU)', values: range(15, 45), label: (v) => `EU ${v}` },
+  sock: { title: 'Sock size for all', values: range(13, 40), label: (v) => `Sock size ${v}` },
+  cap: { title: 'Cap age for all', values: range(1, 10), label: ageLabel },
+  glove: { title: 'Mitten age for all', values: range(1, 10), label: ageLabel },
+};
+const kindOf = (type) => ({ Shoes: 'shoe', Boots: 'shoe', Socks: 'sock',
+  'Winter caps': 'cap', 'Mittens and gloves': 'glove' }[type] || 'size');
 const PLANS = ['Decide later', 'Keep for sibling', 'Give away', 'Sell', 'Recycle'];
 
 let db, children = [], items = [], selected = null, view = 'clothes';
@@ -69,19 +82,14 @@ function options(select, values, firstLabel) {
   if ([...select.options].some((o) => o.value === old)) select.value = old;
 }
 
-const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD
-
 // Returns the reasons an item may not fit (empty list if none)
 function fitWarnings(item, child) {
-  const warnings = [];
-  const key = FOOTWEAR.includes(item.type) ? 'shoe' : 'size';
-  if (!item.fits && item[key] && child[key] && item[key] < child[key]) warnings.push('May be too small');
-  // Items saved with only a year count from the end of that year
-  const since = item.checked || item.bought || `${item.year}-12-31`;
-  if (Date.now() - new Date(since) > 365 * 24 * 60 * 60 * 1000) {
-    warnings.push('Over a year old, size may not fit');
-  }
-  return warnings;
+  const kind = kindOf(item.type);
+  const value = item[kind];
+  let tooSmall = false;
+  if (kind === 'cap' || kind === 'glove') tooSmall = Boolean(value && child.age && value <= child.age);
+  else tooSmall = Boolean(value && child[kind] && value < child[kind]);
+  return tooSmall && !item.fits ? ['May be too small'] : [];
 }
 
 /* ---------- Screen ---------- */
@@ -123,12 +131,10 @@ function render() {
   const list = view === 'storage' ? stored : inWardrobe;
   const unique = (values) => [...new Set(values)].sort((a, b) => a - b);
   options($('fType'), TYPES, 'All types');
-  options($('fYear'), unique(list.map((i) => i.year)), 'All purchase years');
   options($('fRack'), unique(list.map((i) => i.rack)), view === 'storage' ? 'All boxes' : 'All wardrobe numbers');
 
   const shown = removing ? mine.filter((i) => i.removeList) : list.filter((i) =>
     (!$('fType').value || i.type === $('fType').value) &&
-    (!$('fYear').value || String(i.year) === $('fYear').value) &&
     (!$('fRack').value || String(i.rack) === $('fRack').value) &&
     (!$('fFit').value || fitWarnings(i, child).length));
 
@@ -146,7 +152,8 @@ function render() {
 
 function card(item, child) {
   const warnings = fitWarnings(item, child);
-  const size = FOOTWEAR.includes(item.type) ? item.shoe && `EU ${item.shoe}` : item.size && `${item.size} cm`;
+  const kind = kindOf(item.type);
+  const size = item[kind] && KINDS[kind].label(item[kind]);
   const where = item.place === 'storage' ? 'box' : 'number';
 
   const button = (text, onClick) =>
@@ -165,7 +172,7 @@ function card(item, child) {
   const box = el('article', { className: warnings.length ? 'card small' : 'card' },
     el('img', { src: item.photo, alt: item.type }),
     el('p', {}, el('strong', { textContent: `${item.type}, ${where} ${item.rack}` })),
-    el('p', { textContent: [size, item.year && `bought ${item.year}`].filter(Boolean).join(' · ') }));
+    el('p', { textContent: size || 'Size not set' }));
 
   if (item.removeList) {
     const plan = el('select', { ariaLabel: 'What to do with it' });
@@ -183,7 +190,7 @@ function card(item, child) {
   } else {
     if (warnings.length) {
       box.append(...warnings.map((text) => el('p', { textContent: text })),
-        button('Still fits', () => update({ fits: true, checked: today() })));
+        button('Still fits', () => update({ fits: true })));
     }
     box.append(item.place === 'storage'
       ? button('Move to wardrobe', () => move('wardrobe'))
@@ -200,7 +207,7 @@ function fillChildForm() {
   if (!child) return;
   form.elements.name.value = child.name;
   form.elements.size.value = child.size;
-  form.elements.shoe.value = child.shoe || '';
+  ['shoe', 'sock', 'age'].forEach((key) => { form.elements[key].value = child[key] || ''; });
 }
 
 /* ---------- Events ---------- */
@@ -213,17 +220,17 @@ $('childForm').onsubmit = async (event) => {
 
   const child = editing ? { ...current } : { id: newId(), photo: '' };
   const size = Number(form.elements.size.value);
-  const shoe = Number(form.elements.shoe.value) || null;
+  const [shoe, sock, age] = ['shoe', 'sock', 'age'].map((key) => Number(form.elements[key].value) || null);
 
   // When the child has grown, ask again about items marked "Still fits"
-  if (editing && (size > current.size || shoe > current.shoe)) {
+  if (editing && (size > current.size || shoe > current.shoe || sock > current.sock || age > current.age)) {
     for (const item of items.filter((i) => i.childId === child.id && i.fits)) {
       item.fits = false;
       await save('items', item);
     }
   }
 
-  Object.assign(child, { name: form.elements.name.value.trim(), size, shoe });
+  Object.assign(child, { name: form.elements.name.value.trim(), size, shoe, sock, age });
   const file = form.elements.photo.files[0];
   if (file) child.photo = await shrinkPhoto(file);
 
@@ -240,9 +247,8 @@ $('itemForm').onsubmit = async (event) => {
   const form = event.target;
   const data = new FormData(form);
   const type = data.get('type');
-  const footwear = FOOTWEAR.includes(type);
+  const kind = kindOf(type);
   const sizes = [...$('previews').querySelectorAll('.each')].map((input) => Number(input.value) || null);
-  const bought = data.get('bought');
   const button = form.querySelector('[type=submit]');
   button.disabled = true; // avoids saving twice
   try {
@@ -253,20 +259,17 @@ $('itemForm').onsubmit = async (event) => {
         childId: selected,
         photo: await shrinkPhoto(file),
         type,
-        size: footwear ? null : sizes[index],
-        shoe: footwear ? sizes[index] : null,
+        [kind]: sizes[index],
         rack: Number(data.get('rack')),
         place: data.get('place'),
-        bought,
-        year: Number(bought.slice(0, 4)),
         removeList: false,
         fits: false,
       });
     }
     await write('items', (store) => added.forEach((item) => store.put(item)));
     items.push(...added);
-    // Keep type, place, number and date, to make adding many items quicker
-    const keep = ['type', 'place', 'rack', 'bought'].map((name) => [name, data.get(name)]);
+    // Keep type, place and number, to make adding many items quicker
+    const keep = ['type', 'place', 'rack'].map((name) => [name, data.get(name)]);
     form.reset();
     keep.forEach(([name, value]) => { form.elements[name].value = value; });
     showSizeField();
@@ -279,28 +282,26 @@ $('itemForm').onsubmit = async (event) => {
   button.disabled = false;
 };
 
+// Changes the "Size for all" box to match the chosen type
 function showSizeField() {
-  const footwear = FOOTWEAR.includes($('itemForm').elements.type.value);
-  document.querySelector('.clothSize').hidden = footwear;
-  document.querySelector('.shoeSize').hidden = !footwear;
+  const kind = KINDS[kindOf($('itemForm').elements.type.value)];
+  $('allLabel').textContent = kind.title;
+  sizeOptions($('itemForm').elements.all, kind);
+}
+
+function sizeOptions(select, kind) {
+  select.replaceChildren(new Option('Not sure', ''), ...kind.values.map((v) => new Option(kind.label(v), v)));
 }
 
 // Shows each chosen photo with its own size box underneath
 function showPreviews() {
   const form = $('itemForm').elements;
-  const footwear = FOOTWEAR.includes(form.type.value);
+  const kind = KINDS[kindOf(form.type.value)];
   $('previews').querySelectorAll('img').forEach((img) => URL.revokeObjectURL(img.src));
   $('previews').replaceChildren(...[...form.photo.files].map((file, index) => {
-    const label = `Size for photo ${index + 1}`;
-    let input;
-    if (footwear) {
-      input = el('input', { type: 'number', min: 15, max: 45, className: 'each', ariaLabel: label, placeholder: 'EU size' });
-      input.value = form.shoe.value;
-    } else {
-      input = el('select', { className: 'each', ariaLabel: label });
-      options(input, SIZES, 'Not sure');
-      input.value = form.size.value;
-    }
+    const input = el('select', { className: 'each', ariaLabel: `Size for photo ${index + 1}` });
+    sizeOptions(input, kind);
+    input.value = form.all.value;
     return el('div', { className: 'card' }, el('img', { src: URL.createObjectURL(file), alt: '' }), input);
   }));
 }
@@ -309,19 +310,18 @@ const fillEach = (value) => $('previews').querySelectorAll('.each').forEach((inp
 
 $('itemForm').elements.type.onchange = () => { showSizeField(); showPreviews(); };
 $('itemForm').elements.photo.onchange = showPreviews;
-$('itemForm').elements.size.onchange = (event) => fillEach(event.target.value);
-$('itemForm').elements.shoe.oninput = (event) => fillEach(event.target.value);
+$('itemForm').elements.all.onchange = (event) => fillEach(event.target.value);
 
 function showView(name) {
   view = name;
   if (name !== 'remove') $('itemForm').elements.place.value = name === 'storage' ? 'storage' : 'wardrobe';
-  $('fRack').value = $('fYear').value = '';
+  $('fRack').value = '';
   render();
 }
 $('tabClothes').onclick = () => showView('clothes');
 $('tabStorage').onclick = () => showView('storage');
 $('tabRemove').onclick = () => showView('remove');
-['fType', 'fYear', 'fRack', 'fFit'].forEach((id) => { $(id).onchange = render; });
+['fType', 'fRack', 'fFit'].forEach((id) => { $(id).onchange = render; });
 
 $('exportBtn').onclick = () => {
   const blob = new Blob([JSON.stringify({ children, items })], { type: 'application/json' });
@@ -356,9 +356,11 @@ async function load() {
 }
 
 options($('childForm').elements.size, SIZES);
-options($('itemForm').elements.size, SIZES, 'Not sure');
+options($('childForm').elements.shoe, KINDS.shoe.values, 'Not set');
+options($('childForm').elements.sock, KINDS.sock.values, 'Not set');
+options($('childForm').elements.age, range(1, 10), 'Not set');
 options($('itemForm').elements.type, TYPES);
-$('itemForm').elements.bought.value = today();
+showSizeField();
 
 openDb().then((database) => { db = database; return load(); })
   .catch(() => alert('This browser does not allow saving. Try a normal (not private) window.'));

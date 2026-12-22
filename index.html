@@ -20,7 +20,9 @@
       <form id="childForm">
         <label>Nickname <input name="name" required maxlength="30"></label>
         <label>Clothing size now (cm) <select name="size" required></select></label>
-        <label>Shoe size now (EU) <input name="shoe" type="number" min="15" max="45"></label>
+        <label>Shoe size now (EU) <select name="shoe"></select></label>
+        <label>Sock size now <select name="sock"></select></label>
+        <label>Age in years (for caps and mittens) <select name="age"></select></label>
         <label>Photo (optional) <input name="photo" type="file" accept="image/*"></label>
         <div class="row">
           <button type="submit" name="mode" value="new">Add as new child</button>
@@ -43,19 +45,16 @@
         <form id="itemForm">
           <label>Type <select name="type" required></select></label>
           <label>Photos (you can choose several of the same type) <input name="photo" type="file" accept="image/*" multiple required></label>
-          <label class="clothSize">Size for all (cm) <select name="size"></select></label>
-          <label class="shoeSize" hidden>Shoe size for all (EU) <input name="shoe" type="number" min="15" max="45"></label>
+          <label><span id="allLabel">Size for all (cm)</span> <select name="all"></select></label>
           <div id="previews" class="grid"></div>
           <label>Keep in <select name="place"><option value="wardrobe">Wardrobe</option><option value="storage">Storage</option></select></label>
           <label>Wardrobe or box number <input name="rack" type="number" min="1" max="99" required></label>
-          <label>Date of purchase <input name="bought" type="date" required></label>
           <button type="submit">Save</button>
         </form>
       </details>
 
       <div id="filters" class="row">
         <select id="fType" aria-label="Type"></select>
-        <select id="fYear" aria-label="Year"></select>
         <select id="fRack" aria-label="Wardrobe or box number"></select>
         <select id="fFit" aria-label="Fit"><option value="">Any fit</option><option value="check">May not fit</option></select>
       </div>
