@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kids Wardrobe</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Kids Wardrobe</h1>
+    <p>Photos and details stay in this browser.</p>
+  </header>
+
+  <main>
+    <nav id="children" aria-label="Children"></nav>
+
+    <details id="childBox">
+      <summary>Add or edit child</summary>
+      <form id="childForm">
+        <label>Nickname <input name="name" required maxlength="30"></label>
+        <label>Clothing size now (cm) <select name="size" required></select></label>
+        <label>Shoe size now (EU) <input name="shoe" type="number" min="15" max="45"></label>
+        <label>Photo (optional) <input name="photo" type="file" accept="image/*"></label>
+        <div class="row">
+          <button type="submit" name="mode" value="new">Add as new child</button>
+          <button type="submit" name="mode" value="edit" class="secondary">Update selected child</button>
+        </div>
+      </form>
+    </details>
+
+    <section id="wardrobe" hidden>
+      <div class="row tabs">
+        <button id="tabClothes" type="button">Clothes</button>
+        <button id="tabRemove" type="button">Remove list</button>
+      </div>
+
+      <p id="alert" class="alert" hidden></p>
+
+      <details id="itemBox">
+        <summary>Add clothing</summary>
+        <form id="itemForm">
+          <label>Photo <input name="photo" type="file" accept="image/*" capture="environment" required></label>
+          <label>Type <select name="type" required></select></label>
+          <label class="clothSize">Size (cm) <select name="size"></select></label>
+          <label class="shoeSize" hidden>Shoe size (EU) <input name="shoe" type="number" min="15" max="45"></label>
+          <label>Wardrobe number <input name="rack" type="number" min="1" max="99" required></label>
+          <label>Year <input name="year" type="number" min="2015" max="2100" required></label>
+          <fieldset>
+            <legend>Season</legend>
+            <label><input type="checkbox" name="season" value="Winter"> Winter</label>
+            <label><input type="checkbox" name="season" value="Spring"> Spring</label>
+            <label><input type="checkbox" name="season" value="Summer"> Summer</label>
+            <label><input type="checkbox" name="season" value="Autumn"> Autumn</label>
+          </fieldset>
+          <button type="submit">Save clothing</button>
+        </form>
+      </details>
+
+      <div id="filters" class="row">
+        <select id="fType" aria-label="Type"></select>
+        <select id="fSeason" aria-label="Season"></select>
+        <select id="fYear" aria-label="Year"></select>
+        <select id="fRack" aria-label="Wardrobe number"></select>
+      </div>
+
+      <div id="items" class="grid"></div>
+    </section>
+
+    <footer class="row">
+      <button id="exportBtn" type="button" class="secondary">Download backup</button>
+      <label class="file">Restore backup <input id="importFile" type="file" accept="application/json"></label>
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
