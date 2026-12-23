@@ -59,11 +59,14 @@ function clearData() {
   $('children').replaceChildren();
   $('items').replaceChildren();
 }
-
 /* ---------- Events ---------- */
 $('authForm').onsubmit = async (event) => {
   event.preventDefault();
   const mode = event.submitter?.value || 'login';
+  // Highlight the button that was clicked
+  event.target.querySelectorAll('button').forEach((button) => {
+    button.classList.toggle('secondary', button.value !== mode);
+  });
   const form = event.target.elements;
   const email = form.email.value.trim();
   const password = form.password.value;
