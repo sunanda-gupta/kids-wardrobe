@@ -84,7 +84,13 @@ $('authForm').onsubmit = async (event) => {
   }
   if (mode === 'forgot') result = await cloud.auth.resetPasswordForEmail(email, { redirectTo: appAddress });
 
-  if (result.error) return say(result.error.message);
+  if (result.error) {
+    const limited = result.error.message.includes('rate limit');
+    return say(limited ? 'Too many emails sent. Please try again in an hour.' : result.error.message);
+  }
+  if (mode === 'signup' && result.data.user?.identities?.length === 0) {
+    return say('This email already has an account. Log in instead.');
+  }
   form.password.value = '';
   if (mode === 'forgot') say('If the email has an account, a reset link is on its way.');
   else if (mode === 'signup' && !result.data.session) say('Check your email to confirm, then log in.');
