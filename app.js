@@ -1,6 +1,12 @@
-const TYPES = ['Top', 'Bottom', 'Winter pants', 'Underwear', 'Thermal', 'Fleece', 'Jackets',
-  'Park suits', 'Outerwear', 'Socks', 'Boots', 'Shoes', 'Sleepwear', 'Winter caps', 'Mittens and gloves',
-  'Suits and dresses', 'Other'];
+const GROUPS = {
+  'Clothes': ['Top', 'Sweaters', 'Hoodies and cardigans', 'Bodysuits', 'Bottom', 'Leggings and tights',
+    'Shorts', 'Skirts', 'Suits and dresses', 'Underwear', 'Thermal', 'Sleepwear', 'Swimwear'],
+  'Outdoor': ['Jackets', 'Outerwear', 'Park suits', 'Rainwear', 'Winter pants', 'Fleece'],
+  'Footwear and socks': ['Socks', 'Shoes', 'Boots', 'Sandals', 'Slippers'],
+  'Head and hands': ['Winter caps', 'Sun hats and caps', 'Balaclavas', 'Mittens and gloves'],
+  'Accessories': ['Scarves and neckwarmers', 'Belts', 'Hair accessories', 'Bags', 'Other accessories', 'Other'],
+};
+const AVATARS = ['🙂', '🌸', '🌻', '🌈', '⭐', '🦋', '🐱', '🐶', '🐰', '🐻', '🦄', '🦖', '🚗', '🎈'];
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const SIZES = [50, 56, 62, 68, 74, 80, 86, 92, 98, 104, 110, 116, 122, 128, 134, 140, 146, 152, 158, 164, 170];
 const ageLabel = (upper) => `${upper - 1}-${upper} years`;
@@ -13,9 +19,14 @@ const KINDS = {
   sock: { title: 'Sock size for all', values: range(13, 40), label: (v) => `Sock size ${v}` },
   cap: { title: 'Cap age for all', values: range(1, 10), label: ageLabel },
   glove: { title: 'Mitten age for all', values: range(1, 10), label: ageLabel },
+  none: { title: 'No size', values: [], label: () => '' },
 };
-const kindOf = (type) => ({ Shoes: 'shoe', Boots: 'shoe', Socks: 'sock',
-  'Winter caps': 'cap', 'Mittens and gloves': 'glove' }[type] || 'size');
+const kindOf = (type) => ({
+  Shoes: 'shoe', Boots: 'shoe', Sandals: 'shoe', Slippers: 'shoe', Socks: 'sock',
+  'Winter caps': 'cap', 'Sun hats and caps': 'cap', Balaclavas: 'cap', 'Mittens and gloves': 'glove',
+  'Scarves and neckwarmers': 'none', Belts: 'none', 'Hair accessories': 'none', Bags: 'none',
+  'Other accessories': 'none',
+}[type] || 'size');
 const PLANS = ['Decide later', 'Keep for sibling', 'Give away', 'Sell', 'Recycle'];
 
 let db, children = [], items = [], selected = null, view = 'clothes';
@@ -51,8 +62,13 @@ function write(store, action) {
   });
 }
 
-const save = (store, record) => write(store, (s) => s.put(record));
-const remove = (store, id) => write(store, (s) => s.delete(id));
+// These use the online database when logged in, otherwise this browser
+const readAll = (store) => (cloud ? cloudGetAll(store) : getAll(store));
+const saveMany = (store, records) => (cloud
+  ? cloudSaveMany(store, records)
+  : write(store, (s) => records.forEach((record) => s.put(record))));
+const save = (store, record) => saveMany(store, [record]);
+const remove = (store, id) => (cloud ? cloudRemove(store, id) : write(store, (s) => s.delete(id)));
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 /* ---------- Helpers ---------- */
@@ -65,7 +81,14 @@ async function shrinkPhoto(file) {
   canvas.width = Math.round(img.width * scale);
   canvas.height = Math.round(img.height * scale);
   canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', 0.8);
+  // Lower the quality until the picture is under 500 KB
+  let quality = 0.8;
+  let result = canvas.toDataURL('image/jpeg', quality);
+  while (result.length > 500 * 1024 * 4 / 3 && quality > 0.3) {
+    quality -= 0.1;
+    result = canvas.toDataURL('image/jpeg', quality);
+  }
+  return result;
 }
 
 function el(tag, props = {}, ...kids) {
@@ -79,6 +102,15 @@ function options(select, values, firstLabel) {
   select.replaceChildren();
   if (firstLabel) select.append(new Option(firstLabel, ''));
   values.forEach((v) => select.append(new Option(v, v)));
+  if ([...select.options].some((o) => o.value === old)) select.value = old;
+}
+
+// A type list with headings
+function typeOptions(select, firstLabel) {
+  const old = select.value;
+  select.replaceChildren(...(firstLabel ? [new Option(firstLabel, '')] : []),
+    ...Object.entries(GROUPS).map(([label, types]) =>
+      el('optgroup', { label }, ...types.map((t) => new Option(t, t)))));
   if ([...select.options].some((o) => o.value === old)) select.value = old;
 }
 
@@ -98,8 +130,7 @@ function render() {
 
   $('children').replaceChildren(...children.map((c) => {
     const button = el('button', { type: 'button', className: c.id === selected ? '' : 'secondary' });
-    if (c.photo) button.append(el('img', { src: c.photo, alt: '' }));
-    button.append(c.name);
+    button.append(`${c.avatar || '🙂'} ${c.name}`);
     button.onclick = () => { selected = c.id; fillChildForm(); render(); };
     return button;
   }));
@@ -130,7 +161,7 @@ function render() {
 
   const list = view === 'storage' ? stored : inWardrobe;
   const unique = (values) => [...new Set(values)].sort((a, b) => a - b);
-  options($('fType'), TYPES, 'All types');
+  typeOptions($('fType'), 'All types');
   options($('fRack'), unique(list.map((i) => i.rack)), view === 'storage' ? 'All boxes' : 'All wardrobe numbers');
 
   const shown = removing ? mine.filter((i) => i.removeList) : list.filter((i) =>
@@ -140,7 +171,7 @@ function render() {
 
   if (view === 'storage') {
     // Storage is split into shoes and clothes
-    const isShoe = (i) => i.type === 'Shoes' || i.type === 'Boots';
+    const isShoe = (i) => kindOf(i.type) === 'shoe';
     const groups = [['Clothes', shown.filter((i) => !isShoe(i))], ['Shoes and boots', shown.filter(isShoe)]];
     $('items').replaceChildren(...groups.filter(([, g]) => g.length).flatMap(([title, g]) =>
       [el('h2', { textContent: title }), ...g.map((i) => card(i, child))]));
@@ -172,7 +203,7 @@ function card(item, child) {
   const box = el('article', { className: warnings.length ? 'card small' : 'card' },
     el('img', { src: item.photo, alt: item.type }),
     el('p', {}, el('strong', { textContent: `${item.type}, ${where} ${item.rack}` })),
-    el('p', { textContent: size || 'Size not set' }));
+    el('p', { textContent: size || (kind === 'none' ? '' : 'Size not set') }));
 
   if (item.removeList) {
     const plan = el('select', { ariaLabel: 'What to do with it' });
@@ -195,6 +226,7 @@ function card(item, child) {
     box.append(item.place === 'storage'
       ? button('Move to wardrobe', () => move('wardrobe'))
       : button('Move to storage', () => move('storage')));
+    box.append(button('Edit', () => openEdit(item)));
     box.append(button('Move to remove list', () => update({ removeList: true })));
   }
   return box;
@@ -207,6 +239,7 @@ function fillChildForm() {
   if (!child) return;
   form.elements.name.value = child.name;
   form.elements.size.value = child.size;
+  form.elements.avatar.value = child.avatar || AVATARS[0];
   ['shoe', 'sock', 'age'].forEach((key) => { form.elements[key].value = child[key] || ''; });
 }
 
@@ -218,7 +251,7 @@ $('childForm').onsubmit = async (event) => {
   const current = children.find((c) => c.id === selected);
   if (editing && !current) return alert('Choose a child first.');
 
-  const child = editing ? { ...current } : { id: newId(), photo: '' };
+  const child = editing ? { ...current } : { id: newId() };
   const size = Number(form.elements.size.value);
   const [shoe, sock, age] = ['shoe', 'sock', 'age'].map((key) => Number(form.elements[key].value) || null);
 
@@ -231,11 +264,11 @@ $('childForm').onsubmit = async (event) => {
   }
 
   Object.assign(child, { name: form.elements.name.value.trim(), size, shoe, sock, age });
-  const file = form.elements.photo.files[0];
-  if (file) child.photo = await shrinkPhoto(file);
+  child.avatar = form.elements.avatar.value;
+  delete child.photo; // child photos are no longer kept
 
   await save('children', child);
-  children = await getAll('children');
+  children = await readAll('children');
   selected = child.id;
   $('childBox').open = false;
   fillChildForm();
@@ -266,7 +299,7 @@ $('itemForm').onsubmit = async (event) => {
         fits: false,
       });
     }
-    await write('items', (store) => added.forEach((item) => store.put(item)));
+    await saveMany('items', added);
     items.push(...added);
     // Keep type, place and number, to make adding many items quicker
     const keep = ['type', 'place', 'rack'].map((name) => [name, data.get(name)]);
@@ -286,6 +319,7 @@ $('itemForm').onsubmit = async (event) => {
 function showSizeField() {
   const kind = KINDS[kindOf($('itemForm').elements.type.value)];
   $('allLabel').textContent = kind.title;
+  $('allBox').hidden = !kind.values.length;
   sizeOptions($('itemForm').elements.all, kind);
 }
 
@@ -302,6 +336,7 @@ function showPreviews() {
     const input = el('select', { className: 'each', ariaLabel: `Size for photo ${index + 1}` });
     sizeOptions(input, kind);
     input.value = form.all.value;
+    input.hidden = !kind.values.length;
     return el('div', { className: 'card' }, el('img', { src: URL.createObjectURL(file), alt: '' }), input);
   }));
 }
@@ -322,6 +357,41 @@ $('tabClothes').onclick = () => showView('clothes');
 $('tabStorage').onclick = () => showView('storage');
 $('tabRemove').onclick = () => showView('remove');
 ['fType', 'fRack', 'fFit'].forEach((id) => { $(id).onchange = render; });
+
+$('deleteChild').onclick = async () => {
+  const child = children.find((c) => c.id === selected);
+  if (!child || !confirm(`Delete ${child.name} and all their items? This cannot be undone.`)) return;
+  for (const item of items.filter((i) => i.childId === child.id)) await remove('items', item.id);
+  await remove('children', child.id);
+  selected = null;
+  await load();
+};
+
+let editing = null;
+function fillEditSizes() {
+  const form = $('editForm').elements;
+  sizeOptions(form.value, KINDS[kindOf(form.type.value)]);
+}
+function openEdit(item) {
+  editing = item;
+  const form = $('editForm').elements;
+  form.type.value = item.type;
+  fillEditSizes();
+  form.value.value = item[kindOf(item.type)] || '';
+  form.rack.value = item.rack;
+  $('editDialog').showModal();
+}
+$('editForm').elements.type.onchange = fillEditSizes;
+$('editForm').onsubmit = async (event) => {
+  if (event.submitter?.value !== 'save') return;
+  const form = $('editForm').elements;
+  const changed = { ...editing, type: form.type.value || editing.type, rack: Number(form.rack.value), fits: false };
+  ['size', 'shoe', 'sock', 'cap', 'glove', 'none'].forEach((key) => delete changed[key]);
+  changed[kindOf(changed.type)] = Number(form.value.value) || null;
+  await save('items', changed);
+  Object.assign(items.find((i) => i.id === changed.id), changed);
+  await load();
+};
 
 $('exportBtn').onclick = () => {
   const blob = new Blob([JSON.stringify({ children, items })], { type: 'application/json' });
@@ -348,9 +418,9 @@ $('importFile').onchange = async (event) => {
 
 /* ---------- Start ---------- */
 async function load() {
-  children = await getAll('children');
-  items = await getAll('items');
-  selected = selected || children[0]?.id || null;
+  children = await readAll('children');
+  items = await readAll('items');
+  if (!children.some((c) => c.id === selected)) selected = children[0]?.id || null;
   fillChildForm();
   render();
 }
@@ -359,8 +429,7 @@ options($('childForm').elements.size, SIZES);
 options($('childForm').elements.shoe, KINDS.shoe.values, 'Not set');
 options($('childForm').elements.sock, KINDS.sock.values, 'Not set');
 options($('childForm').elements.age, range(1, 10), 'Not set');
-options($('itemForm').elements.type, TYPES);
+options($('childForm').elements.avatar, AVATARS);
+typeOptions($('itemForm').elements.type);
+typeOptions($('editForm').elements.type);
 showSizeField();
-
-openDb().then((database) => { db = database; return load(); })
-  .catch(() => alert('This browser does not allow saving. Try a normal (not private) window.'));
